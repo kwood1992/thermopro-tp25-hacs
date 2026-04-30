@@ -2,22 +2,27 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from bleak.exc import BleakError
 from homeassistant.components import bluetooth
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from thermopro_tp25_ble import ThermoProTP25
 
 from .const import _LOGGER, PLATFORMS
-from .coordinator import ThermoProConfigEntry, ThermoProUpdateCoordinator
+from .coordinator import ThermoProUpdateCoordinator
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
+
+    from .coordinator import ThermoProConfigEntry
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ThermoProConfigEntry) -> bool:
     """Set up Hello World from a config entry."""
     address = entry.data["address"]
 
-    # Ensure a Bluetooth scanner exists
     bluetooth.async_get_scanner(hass)
 
     connection = ThermoProTP25(address)
@@ -25,7 +30,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ThermoProConfigEntry) ->
         await connection.connect()
     except (BleakError, TimeoutError) as ex:
         await connection.disconnect()
-        raise ConfigEntryNotReady(f"Could not connect to {address}: {ex}") from ex
+        msg = f"Could not connect to {address}: {ex}"
+        raise ConfigEntryNotReady(msg) from ex
 
     coordinator = ThermoProUpdateCoordinator(hass, entry, connection)
     try:
@@ -52,8 +58,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         try:
             await connection.disconnect()
-        except Exception as ex:
-            _LOGGER.exception(f"Error disconnecting from device: {ex}")
+        except (BleakError, TimeoutError, OSError):
+            _LOGGER.exception("Error disconnecting from device")
 
     entry.runtime_data = None
 

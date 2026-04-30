@@ -2,42 +2,41 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
-from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from thermopro_tp25_ble import (
-    BatteryInfo,
-    BatteryReading,
-    ProbeInfo,
-    ProbeReading,
-    ThermoProTP25,
-)
 
 from .const import DOMAIN
-from .coordinator import ThermoProConfigEntry, ThermoProUpdateCoordinator
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
+    from homeassistant.helpers.entity_platform import AddEntitiesCallback
+    from thermopro_tp25_ble import (
+        BatteryInfo,
+        BatteryReading,
+        ProbeInfo,
+        ProbeReading,
+    )
+
+    from .coordinator import ThermoProConfigEntry, ThermoProUpdateCoordinator
 
 
 async def async_setup_entry(
-    hass: HomeAssistant,
+    hass: HomeAssistant,  # noqa: ARG001
     entry: ThermoProConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up TP25 sensors."""
     coordinator = entry.runtime_data
 
-    entities: list[SensorEntity] = []
-
-    # Add probe sensors
-    for probe in coordinator.data["probes"]:
-        entities.append(TP25ProbeSensor(coordinator, probe))
-
-    # Add battery sensor
+    entities: list[SensorEntity] = [
+        TP25ProbeSensor(coordinator, probe) for probe in coordinator.data["probes"]
+    ]
     entities.append(TP25BatterySensor(coordinator, coordinator.data["battery"]))
 
-    # Correct: do NOT await this, just call it
     async_add_entities(entities)
 
 

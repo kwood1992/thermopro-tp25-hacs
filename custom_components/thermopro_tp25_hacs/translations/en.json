@@ -2,7 +2,7 @@
     "config": {
         "step": {
             "user": {
-                "description": "If you need help with the configuration have a look here: https://github.com/kwood1992/thermopro-tp25-hacs",
+                "description": "Configure your ThermoPro TP25.",
                 "data": {
                     "username": "Username",
                     "password": "Password"

@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from thermopro_tp25_ble import BatteryReading, ProbeReading, ThermoProTP25
 
 from .const import _LOGGER
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
+    from thermopro_tp25_ble import BatteryReading, ProbeReading, ThermoProTP25
 
 type ThermoProConfigEntry = ConfigEntry[ThermoProUpdateCoordinator]
 
@@ -43,7 +45,10 @@ class ThermoProUpdateCoordinator(DataUpdateCoordinator):
         }
 
     def _handle_push(
-        self, connected: bool, probes: list[ProbeReading], battery: BatteryReading
+        self,
+        connected: bool,  # noqa: FBT001
+        probes: list[ProbeReading],
+        battery: BatteryReading,
     ) -> None:
         """Receive push updates from the hub and notify coordinator."""
         self.data = {
