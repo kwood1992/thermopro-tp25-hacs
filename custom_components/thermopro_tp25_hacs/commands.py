@@ -26,3 +26,11 @@ async def async_write(command: Awaitable[None], description: str) -> None:
         _LOGGER.warning("%s failed: %s", description, exc)
         msg = f"{description} failed: {exc}"
         raise HomeAssistantError(msg) from exc
+
+
+async def async_repush(command: Awaitable[None], description: str) -> None:
+    """Run a background re-push, logging failure without disturbing the link."""
+    try:
+        await command
+    except TP25CommandError as exc:
+        _LOGGER.warning("Re-push of %s failed: %s", description, exc)

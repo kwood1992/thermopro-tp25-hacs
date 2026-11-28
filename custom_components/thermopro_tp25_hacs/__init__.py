@@ -63,6 +63,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ThermoProConfigEntry) ->
     )
 
     entry.runtime_data = coordinator
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -75,6 +76,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ThermoProConfigEntry) ->
     )
 
     return True
+
+
+async def _async_options_updated(
+    hass: HomeAssistant,  # noqa: ARG001
+    entry: ThermoProConfigEntry,
+) -> None:
+    """Re-push settings immediately when the options flow saves new values."""
+    coordinator = entry.runtime_data
+    if coordinator is not None:
+        await coordinator.async_repush()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ThermoProConfigEntry) -> bool:

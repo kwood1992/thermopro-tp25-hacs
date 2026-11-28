@@ -5,9 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import callback
 
 from .const import DOMAIN
+from .settings import options_schema, validate_options
 
 if TYPE_CHECKING:
     from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
@@ -17,6 +19,14 @@ class TP25ConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a TP25 config flow."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: object,  # noqa: ARG004
+    ) -> TP25OptionsFlow:
+        """Return the options flow for a TP25 entry."""
+        return TP25OptionsFlow()
 
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
@@ -46,4 +56,26 @@ class TP25ConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema({vol.Required("address"): str}),
+        )
+
+
+class TP25OptionsFlow(OptionsFlow):
+    """Persist the hub settings HA should re-push on every connect."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show or save the desired hub settings."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            error = validate_options(user_input)
+            if error is not None:
+                errors["base"] = error
+            else:
+                return self.async_create_entry(title="", data=user_input)
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=options_schema(self.config_entry.options),
+            errors=errors,
         )

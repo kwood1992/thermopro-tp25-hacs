@@ -37,6 +37,16 @@ If discovery does not fire, add the integration from **Settings → Devices &
 services → Add integration → Thermopro TP25** and enter the hub's Bluetooth
 address, for example `F5:CF:F9:DD:0D:C0`.
 
+### Options
+
+Use the integration's **Configure** button to store the hub settings Home
+Assistant owns: display unit, buzzer state and each probe's mode and thresholds.
+These values are re-pushed after a reconnect or restart. An empty options store
+means the hub remains authoritative and nothing is pushed. Thresholds are always
+Celsius; the display unit changes only what the hub's screen shows. A pre-alarm
+offset is not offered yet because the hub cannot store one alongside a meat
+target.
+
 ## Entities
 
 | Entity | Unit | Notes |
@@ -63,6 +73,8 @@ not change the sensor unit.
   and raises `HomeAssistantError` to the caller. It does not optimistically change
   a displayed value, tear down the connection, or retry automatically — a retry
   could duplicate a command that actually arrived. The user can retry the action.
+  Background re-pushes from the options store log a warning instead, since there
+  is no service caller to report the error to.
 - The alarm-ringing binary sensor follows a bit in the hub's temperature stream,
   not a device event. It is `unknown` before the first frame. Silencing the alarm
   clears the bit on the next stream interval (about 1.5 s); the sensor does not
