@@ -56,6 +56,9 @@ target.
 | `binary_sensor.thermopro_tp25_alarm_ringing` | — | The alarm bit from the hub's stream, with no per-probe attribution |
 | `binary_sensor.thermopro_tp25_connected` | — | BLE link state: unknown before the first connect, then on/off |
 | `button.thermopro_tp25_silence_alarm` | — | Silences the hub's current alarm with `0x27` |
+| `select.thermopro_tp25_probe_1_mode` … `_probe_4_mode` | — | `NONE`, `MEAT` or `AMBIENT`; each change writes a whole `0x23` profile |
+| `number.thermopro_tp25_probe_1_high` / `_low` … `_probe_4_low` | °C | Ambient bounds; always Celsius, never converted from the display unit |
+| `select.thermopro_tp25_display_unit` | — | Cosmetic hub C/F setting; sensor units stay °C |
 
 Sensors are unavailable while the link is down; the last value is kept and
 restored when the hub reconnects.
@@ -65,6 +68,15 @@ not change the sensor unit.
 
 ## Notes
 
+- Mode, threshold and display-unit entities start `unknown` until a value is
+  saved. The integration does not read stored profiles back from the hub yet, so
+  an `unknown` value means "HA has not been told a desired value", not "the hub
+  has no value". Read-back and reconciliation are tracked in
+  [HACS #59](https://github.com/kwood1992/thermopro-tp25-hacs/issues/59).
+- The hub's comparison against the written ambient low bound is not fully
+  characterised — the app appears to write one tenth below the entered value.
+  Do not treat the displayed low bound as an exact trip point; see
+  [BLE #11](https://github.com/kwood1992/thermopro-tp25-ble/issues/11).
 - The battery percentage is derived from the hub's status frame. The byte is
   confirmed to move with the battery, but the percentage mapping has not been
   bench-verified against a controlled discharge.

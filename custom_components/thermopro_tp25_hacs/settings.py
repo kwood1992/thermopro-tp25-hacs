@@ -71,8 +71,8 @@ def validate_options(user_input: Mapping[str, Any]) -> str | None:
         high = user_input.get(f"probe_{index}_high")
         low = user_input.get(f"probe_{index}_low")
         if mode == "MEAT":
-            if target is None:
-                return "meat_requires_target"
+            # An unset target is allowed: the hub writes the unset sentinel and the
+            # target number entity can fill it in without a second mode change.
             if high is not None or low is not None:
                 return "meat_rejects_band"
         elif mode == "AMBIENT":
@@ -83,6 +83,13 @@ def validate_options(user_input: Mapping[str, Any]) -> str | None:
         elif target is not None or high is not None or low is not None:
             return "none_rejects_thresholds"
     return None
+
+
+def merged_options(
+    options: Mapping[str, Any], changes: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Return a complete options set with ``changes`` applied."""
+    return {**_defaults(), **options, **changes}
 
 
 def desired_settings(

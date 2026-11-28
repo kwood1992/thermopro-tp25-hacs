@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from thermopro_tp25_ble import ThermoProTP25, TP25State
+from thermopro_tp25_ble import ProbeMode, TemperatureUnit, ThermoProTP25, TP25State
 
-from .commands import async_repush
+from .commands import async_repush, async_write
 from .const import _LOGGER
-from .settings import desired_settings
+from .settings import desired_settings, merged_options
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable
 
 type ThermoProConfigEntry = ConfigEntry[ThermoProUpdateCoordinator]
 
@@ -30,6 +34,7 @@ class ThermoProUpdateCoordinator(DataUpdateCoordinator[TP25State]):
         """Initialise the coordinator and subscribe to the hub."""
         self.connection = connection
         self._repush_lock = asyncio.Lock()
+        self._last_pushed_options: dict[str, object] | None = None
         # None means no connect event has arrived yet; False means the link dropped.
         self.connected: bool | None = None
         super().__init__(
@@ -55,12 +60,16 @@ class ThermoProUpdateCoordinator(DataUpdateCoordinator[TP25State]):
         """Handle a successful connect and handshake."""
         self.connected = True
         self.async_update_listeners()
-        self.hass.async_create_task(self.async_repush())
+        self.hass.async_create_task(self.async_repush(force=True))
 
-    async def async_repush(self) -> None:
+    async def async_repush(self, *, force: bool = False) -> None:
         """Push HA's desired settings, if the user has saved any."""
-        settings = desired_settings(self.config_entry.options)
+        options = dict(self.config_entry.options)
+        settings = desired_settings(options)
         if settings is None:
+            self._last_pushed_options = options
+            return
+        if not force and options == self._last_pushed_options:
             return
         unit, beeper_enabled, configs = settings
         async with self._repush_lock:
@@ -73,6 +82,99 @@ class ThermoProUpdateCoordinator(DataUpdateCoordinator[TP25State]):
                     self.connection.set_probe_config(index, config),
                     f"probe {index} config",
                 )
+            self._last_pushed_options = options
+
+    async def _async_apply_options(
+        self,
+        changes: dict[str, object],
+        command: Awaitable[None],
+        description: str,
+    ) -> None:
+        """Write first, then persist, so a failed command leaves state unchanged."""
+        options = merged_options(self.config_entry.options, changes)
+        await async_write(command, description)
+        self._last_pushed_options = options
+        self.hass.config_entries.async_update_entry(self.config_entry, options=options)
+        self.async_update_listeners()
+
+    async def async_set_probe_mode(self, index: int, mode: ProbeMode) -> None:
+        """Set one probe's mode, clearing fields the new mode cannot use."""
+        changes: dict[str, object] = {f"probe_{index}_mode": mode.name}
+        if mode is ProbeMode.NONE:
+            changes.update(
+                {
+                    f"probe_{index}_target": None,
+                    f"probe_{index}_high": None,
+                    f"probe_{index}_low": None,
+                }
+            )
+        elif mode is ProbeMode.MEAT:
+            changes.update({f"probe_{index}_high": None, f"probe_{index}_low": None})
+        else:
+            options = merged_options(self.config_entry.options, changes)
+            changes.update(
+                {
+                    f"probe_{index}_target": None,
+                    f"probe_{index}_high": options[f"probe_{index}_high"] or 0.0,
+                    f"probe_{index}_low": options[f"probe_{index}_low"] or 0.0,
+                }
+            )
+        config = desired_settings(merged_options(self.config_entry.options, changes))[
+            2
+        ][index]
+        await self._async_apply_options(
+            changes,
+            self.connection.set_probe_config(index, config),
+            f"Setting probe {index} mode",
+        )
+
+    async def async_set_probe_threshold(
+        self, index: int, field: str, value: float
+    ) -> None:
+        """Set a Celsius target or ambient bound and select its matching mode."""
+        changes: dict[str, object] = {f"probe_{index}_{field}": value}
+        if field == "target":
+            changes.update(
+                {
+                    f"probe_{index}_mode": ProbeMode.MEAT.name,
+                    f"probe_{index}_high": None,
+                    f"probe_{index}_low": None,
+                }
+            )
+        else:
+            options = merged_options(self.config_entry.options, changes)
+            changes.update(
+                {
+                    f"probe_{index}_mode": ProbeMode.AMBIENT.name,
+                    f"probe_{index}_target": None,
+                    f"probe_{index}_high": options[f"probe_{index}_high"] or 0.0,
+                    f"probe_{index}_low": options[f"probe_{index}_low"] or 0.0,
+                }
+            )
+        config = desired_settings(merged_options(self.config_entry.options, changes))[
+            2
+        ][index]
+        await self._async_apply_options(
+            changes,
+            self.connection.set_probe_config(index, config),
+            f"Setting probe {index} {field}",
+        )
+
+    async def async_set_display_unit(self, unit: TemperatureUnit) -> None:
+        """Set the cosmetic hub display unit."""
+        await self._async_apply_options(
+            {"unit": unit.name},
+            self.connection.set_display_unit(unit),
+            "Setting the hub display unit",
+        )
+
+    async def async_set_beeper(self, enabled: bool) -> None:  # noqa: FBT001
+        """Set the hub buzzer state."""
+        await self._async_apply_options(
+            {"beeper_enabled": enabled},
+            self.connection.set_alarm_enabled(enabled),
+            "Setting the hub buzzer",
+        )
 
     @callback
     def _handle_disconnected(self) -> None:

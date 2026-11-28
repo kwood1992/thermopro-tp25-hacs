@@ -84,7 +84,6 @@ async def test_empty_options_leave_the_hub_device_owned(
 @pytest.mark.parametrize(
     ("changes", "error"),
     [
-        ({"probe_1_mode": "MEAT"}, "meat_requires_target"),
         (
             {"probe_1_mode": "MEAT", "probe_1_target": 95.0, "probe_1_low": 30.0},
             "meat_rejects_band",
