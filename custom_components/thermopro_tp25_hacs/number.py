@@ -9,7 +9,7 @@ from homeassistant.const import UnitOfTemperature
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from thermopro_tp25_ble import NUM_PROBES
+from thermopro_tp25_ble import NUM_PROBES, ProbeMode
 
 from .coordinator import ThermoProConfigEntry, ThermoProUpdateCoordinator
 
@@ -65,8 +65,18 @@ class TP25AmbientThresholdNumber(
 
     @property
     def native_value(self) -> float | None:
-        """Return the saved desired bound, or None while the hub is authoritative."""
-        return self.coordinator.config_entry.options.get(self._key)
+        """Return the saved bound, falling back to the hub's read-back profile."""
+        options = self.coordinator.config_entry.options
+        saved = options.get(self._key)
+        if saved is not None:
+            return saved
+        state = self.coordinator.data
+        if state is None or len(state.probes) < self._index:
+            return None
+        config = state.probes[self._index - 1].config
+        if config is None or config.mode is not ProbeMode.AMBIENT:
+            return None
+        return config.high if self._field == "high" else config.low
 
     async def async_set_native_value(self, value: float) -> None:
         """Write a whole AMBIENT profile and save the new bound."""

@@ -9,6 +9,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from thermopro_tp25_ble import (
+    NUM_PROBES,
     ProbeMode,
     TemperatureUnit,
     ThermoProTP25,
@@ -27,7 +28,7 @@ type ThermoProConfigEntry = ConfigEntry[ThermoProUpdateCoordinator]
 
 
 class ThermoProUpdateCoordinator(DataUpdateCoordinator[TP25State]):
-    """Push-only coordinator: the hub streams state, so there is nothing to poll."""
+    """Stream-driven coordinator that reconciles saved settings on connect."""
 
     config_entry: ThermoProConfigEntry
 
@@ -66,8 +67,24 @@ class ThermoProUpdateCoordinator(DataUpdateCoordinator[TP25State]):
         """Handle a successful connect and handshake."""
         self.connected = True
         self.async_update_listeners()
-        self.hass.async_create_task(self.async_repush(force=True))
-        self.hass.async_create_task(self.async_read_status())
+        self.hass.async_create_task(self.async_reconcile())
+
+    async def async_reconcile(self) -> None:
+        """Read the hub, then make saved desired settings win over drift."""
+        await self.async_read_configs()
+        await self.async_repush(force=True)
+        if desired_settings(self.config_entry.options) is not None:
+            # Re-read after overwriting drift so entities show what the hub stores.
+            await self.async_read_configs()
+        await self.async_read_status()
+
+    async def async_read_configs(self) -> None:
+        """Read all four stored profiles; log and skip any that fail."""
+        for index in range(1, NUM_PROBES + 1):
+            try:
+                await self.connection.read_probe_config(index)
+            except TP25CommandError as exc:
+                _LOGGER.warning("Reading probe %s config failed: %s", index, exc)
 
     async def async_read_status(self) -> None:
         """Refresh the cached hub status, including the beeper byte from 0x26."""
