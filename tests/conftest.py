@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from dataclasses import replace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -61,6 +62,12 @@ class FakeTP25:
         self.display_unit_calls: list[TemperatureUnit] = []
         self.display_unit_error: Exception | None = None
         self.alarm_enabled_calls: list[bool] = []
+        self.alarm_enabled_error: Exception | None = None
+        self.beeper_enabled = True
+        self.status_calls = 0
+        self.status_error: Exception | None = None
+        self.has_frame = False
+        self.state = make_state(alarm_enabled=None)
         self.probe_config_calls: list[tuple[int, ProbeConfig]] = []
         self.probe_config_error: Exception | None = None
 
@@ -90,8 +97,20 @@ class FakeTP25:
         self.display_unit_calls.append(unit)
 
     async def set_alarm_enabled(self, enabled: bool) -> None:  # noqa: FBT001
-        """Pretend a 0x21 buzzer write."""
+        """Pretend a 0x21 buzzer write; publish state only on a later read."""
+        if self.alarm_enabled_error is not None:
+            raise self.alarm_enabled_error
         self.alarm_enabled_calls.append(enabled)
+        self.beeper_enabled = enabled
+
+    async def get_status(self) -> object:
+        """Pretend a 0x26 read; the client only publishes after the first frame."""
+        if self.status_error is not None:
+            raise self.status_error
+        self.status_calls += 1
+        if self.has_frame:
+            self.push(replace(self.state, alarm_enabled=self.beeper_enabled))
+        return None
 
     async def set_probe_config(self, index: int, config: ProbeConfig) -> None:
         """Pretend a whole-profile 0x23 write."""
@@ -126,6 +145,10 @@ class FakeTP25:
 
     def push(self, state: TP25State) -> None:
         """Deliver a state push to every subscriber."""
+        self.has_frame = True
+        if self.status_calls and state.alarm_enabled is None:
+            state = replace(state, alarm_enabled=self.beeper_enabled)
+        self.state = state
         for callback in list(self.data_callbacks):
             callback(state)
 
