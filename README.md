@@ -82,6 +82,9 @@ not change the sensor unit.
   characterised — the app appears to write one tenth below the entered value.
   Do not treat the displayed low bound as an exact trip point; see
   [BLE #11](https://github.com/kwood1992/thermopro-tp25-ble/issues/11).
+- Config-entry diagnostics show HA's saved desired settings next to the hub's
+  last read-back profiles and status, with the MAC address redacted. A profile
+  whose read failed is reported as `null` rather than a guessed value.
 - The battery percentage is derived from the hub's status frame. The byte is
   confirmed to move with the battery, but the percentage mapping has not been
   bench-verified against a controlled discharge.
