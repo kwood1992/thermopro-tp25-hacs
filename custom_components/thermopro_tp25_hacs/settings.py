@@ -19,6 +19,11 @@ def _number(value: Any) -> float:
     return vol.All(vol.Coerce(float), vol.Range(min=-40.0, max=250.0))(value)
 
 
+def _offset(value: Any) -> float:
+    """Validate an HA-side early-warning offset."""
+    return vol.All(vol.Coerce(float), vol.Range(min=0.0, max=100.0))(value)
+
+
 def options_schema(options: Mapping[str, Any]) -> vol.Schema:
     """Build the options form, prefilled from the saved entry options."""
     values = {**_defaults(), **options}
@@ -26,6 +31,9 @@ def options_schema(options: Mapping[str, Any]) -> vol.Schema:
         vol.Required("unit", default=values["unit"]): vol.In(DISPLAY_UNITS),
         vol.Required("beeper_enabled", default=values["beeper_enabled"]): vol.Coerce(
             bool
+        ),
+        vol.Optional("pre_alarm_offset", default=values["pre_alarm_offset"]): vol.Any(
+            None, _offset
         ),
     }
     for index in range(1, 5):
@@ -50,7 +58,11 @@ def options_schema(options: Mapping[str, Any]) -> vol.Schema:
 
 def _defaults() -> dict[str, Any]:
     """Return a complete, device-owned options set."""
-    options: dict[str, Any] = {"unit": "CELSIUS", "beeper_enabled": True}
+    options: dict[str, Any] = {
+        "unit": "CELSIUS",
+        "beeper_enabled": True,
+        "pre_alarm_offset": None,
+    }
     for index in range(1, 5):
         options.update(
             {

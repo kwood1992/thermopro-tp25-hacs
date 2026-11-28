@@ -208,6 +208,13 @@ class ThermoProUpdateCoordinator(DataUpdateCoordinator[TP25State]):
         )
         await self.async_read_status()
 
+    async def async_set_pre_alarm_offset(self, value: float) -> None:
+        """Persist HA's early-warning offset without touching the hub."""
+        options = {**self.config_entry.options, "pre_alarm_offset": value}
+        self.hass.config_entries.async_update_entry(self.config_entry, options=options)
+        self._last_pushed_options = options
+        self.async_update_listeners()
+
     @callback
     def _handle_disconnected(self) -> None:
         """Handle an unexpected drop of the link."""

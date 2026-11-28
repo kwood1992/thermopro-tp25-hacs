@@ -43,9 +43,9 @@ Use the integration's **Configure** button to store the hub settings Home
 Assistant owns: display unit, buzzer state and each probe's mode and thresholds.
 These values are re-pushed after a reconnect or restart. An empty options store
 means the hub remains authoritative and nothing is pushed. Thresholds are always
-Celsius; the display unit changes only what the hub's screen shows. A pre-alarm
-offset is not offered yet because the hub cannot store one alongside a meat
-target.
+Celsius; the display unit changes only what the hub's screen shows. The
+early-warning offset is different: it is HA-only, never written to the hub, and
+applies to every MEAT probe.
 
 On each connect Home Assistant reads all four stored probe profiles. While the
 options store is empty the hub's profiles are shown as-is and never rewritten;
@@ -63,7 +63,10 @@ affected entities unknown.
 | `binary_sensor.thermopro_tp25_connected` | — | BLE link state: unknown before the first connect, then on/off |
 | `button.thermopro_tp25_silence_alarm` | — | Silences the hub's current alarm with `0x27` |
 | `select.thermopro_tp25_probe_1_mode` … `_probe_4_mode` | — | `NONE`, `MEAT` or `AMBIENT`; each change writes a whole `0x23` profile |
+| `number.thermopro_tp25_probe_1_target` … `_probe_4_target` | °C | MEAT target; always Celsius, never converted from the display unit |
 | `number.thermopro_tp25_probe_1_high` / `_low` … `_probe_4_low` | °C | Ambient bounds; always Celsius, never converted from the display unit |
+| `number.thermopro_tp25_pre_alarm_offset` | °C | One HA-only offset for all MEAT probes; never written to the hub |
+| `binary_sensor.thermopro_tp25_probe_1_pre_alarm` … `_probe_4_pre_alarm` | — | HA-computed warning window; on from `target − offset` up to the target |
 | `select.thermopro_tp25_display_unit` | — | Cosmetic hub C/F setting; sensor units stay °C |
 | `switch.thermopro_tp25_hub_alarm_sound` | — | Hub buzzer: off mutes the sound, not alarm detection |
 
@@ -81,9 +84,18 @@ its clock back.
 
 ## Notes
 
-- Mode, threshold and display-unit entities start `unknown` until a value is
-  saved or read back. An `unknown` value means HA has neither a desired value nor
-  a successful read-back for that setting, not that the hub has no value.
+- Mode, target, threshold and display-unit entities start `unknown` until a value
+  is saved or read back. An `unknown` value means HA has neither a desired value
+  nor a successful read-back for that setting, not that the hub has no value.
+  The pre-alarm offset and pre-alarm sensors start `unknown` until an offset, a
+  MEAT target and a temperature reading are all available.
+- Live testing showed that the app's pre-alarm offset is not a hub setting: the
+  `0x24` profile holds only a MEAT target and slot B, and the hub does not alarm
+  at `target − offset`. HA therefore computes the warning itself. A pre-alarm
+  sensor is `on` while a MEAT probe is at or above `target − offset` but still
+  below the target, then turns `off` when the hub's own target alarm takes over.
+  The hub's buzzer does not sound early; use the pre-alarm sensor in an
+  automation for the early notification.
 - The hub's comparison against the written ambient low bound is not fully
   characterised — the app appears to write one tenth below the entered value.
   Do not treat the displayed low bound as an exact trip point; see

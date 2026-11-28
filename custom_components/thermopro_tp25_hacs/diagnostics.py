@@ -41,6 +41,7 @@ async def async_get_config_entry_diagnostics(
         else {
             "unit": settings[0].name,
             "beeper_enabled": settings[1],
+            "pre_alarm_offset": entry.options.get("pre_alarm_offset"),
             "probes": {
                 str(index): _config_payload(config)
                 for index, config in settings[2].items()
