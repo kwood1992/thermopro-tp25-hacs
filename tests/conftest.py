@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.bluetooth import generate_ble_device
-from thermopro_tp25_ble import ProbeState, TemperatureUnit, TP25State
+from thermopro_tp25_ble import ProbeConfig, ProbeState, TemperatureUnit, TP25State
 
 from custom_components.thermopro_tp25_hacs.const import DOMAIN
 
@@ -58,6 +58,9 @@ class FakeTP25:
         self.disconnected_callbacks: set[Callable[[], None]] = set()
         self.silence_calls = 0
         self.silence_error: Exception | None = None
+        self.display_unit_calls: list[TemperatureUnit] = []
+        self.alarm_enabled_calls: list[bool] = []
+        self.probe_config_calls: list[tuple[int, ProbeConfig]] = []
 
     @property
     def address(self) -> str:
@@ -77,6 +80,18 @@ class FakeTP25:
         if self.silence_error is not None:
             raise self.silence_error
         self.silence_calls += 1
+
+    async def set_display_unit(self, unit: TemperatureUnit) -> None:
+        """Pretend a 0x20 display-unit write."""
+        self.display_unit_calls.append(unit)
+
+    async def set_alarm_enabled(self, enabled: bool) -> None:  # noqa: FBT001
+        """Pretend a 0x21 buzzer write."""
+        self.alarm_enabled_calls.append(enabled)
+
+    async def set_probe_config(self, index: int, config: ProbeConfig) -> None:
+        """Pretend a whole-profile 0x23 write."""
+        self.probe_config_calls.append((index, config))
 
     def set_ble_device(self, ble_device: Any) -> None:
         """Accept a fresher device from the scanner."""

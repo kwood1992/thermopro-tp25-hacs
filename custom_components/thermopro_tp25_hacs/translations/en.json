@@ -11,5 +11,39 @@
         "abort": {
             "already_configured": "This ThermoPro TP25 is already configured."
         }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "description": "Set the values Home Assistant should restore on the hub after a reconnect. Leave a probe as NONE to let the hub own its setting. Thresholds are always Celsius; the display unit is cosmetic.",
+                "data": {
+                    "unit": "Hub display unit",
+                    "beeper_enabled": "Hub buzzer enabled",
+                    "probe_1_mode": "Probe 1 mode",
+                    "probe_1_target": "Probe 1 meat target (°C)",
+                    "probe_1_high": "Probe 1 ambient high (°C)",
+                    "probe_1_low": "Probe 1 ambient low (°C)",
+                    "probe_2_mode": "Probe 2 mode",
+                    "probe_2_target": "Probe 2 meat target (°C)",
+                    "probe_2_high": "Probe 2 ambient high (°C)",
+                    "probe_2_low": "Probe 2 ambient low (°C)",
+                    "probe_3_mode": "Probe 3 mode",
+                    "probe_3_target": "Probe 3 meat target (°C)",
+                    "probe_3_high": "Probe 3 ambient high (°C)",
+                    "probe_3_low": "Probe 3 ambient low (°C)",
+                    "probe_4_mode": "Probe 4 mode",
+                    "probe_4_target": "Probe 4 meat target (°C)",
+                    "probe_4_high": "Probe 4 ambient high (°C)",
+                    "probe_4_low": "Probe 4 ambient low (°C)"
+                }
+            }
+        },
+        "error": {
+            "meat_requires_target": "A MEAT probe needs a target temperature.",
+            "meat_rejects_band": "A MEAT probe cannot have ambient high and low bounds.",
+            "ambient_requires_band": "An AMBIENT probe needs both high and low bounds.",
+            "ambient_rejects_target": "An AMBIENT probe cannot have a meat target.",
+            "none_rejects_thresholds": "A NONE probe cannot keep threshold values."
+        }
     }
 }
