@@ -179,8 +179,10 @@ async def setup(
         yield entry, fake_tp25
 
 
-def entity_id_for(hass: HomeAssistant, unique_id: str) -> str:
-    """Resolve a sensor's ``entity_id`` from its unique id."""
-    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, unique_id)
+def entity_id_for(
+    hass: HomeAssistant, unique_id: str, *, domain: str = "sensor"
+) -> str:
+    """Resolve an entity's ``entity_id`` from its unique id."""
+    entity_id = er.async_get(hass).async_get_entity_id(domain, DOMAIN, unique_id)
     assert entity_id is not None
     return entity_id

@@ -43,6 +43,7 @@ address, for example `F5:CF:F9:DD:0D:C0`.
 | --- | --- | --- |
 | `sensor.thermopro_tp25_probe_1` … `_probe_4` | °C | One per probe, 1-based to match the hub's labelling |
 | `sensor.thermopro_tp25_battery` | % | Hub battery |
+| `binary_sensor.thermopro_tp25_alarm_ringing` | — | The alarm bit from the hub's stream, with no per-probe attribution |
 
 Sensors are unavailable while the link is down; the last value is kept and
 restored when the hub reconnects.
@@ -55,8 +56,11 @@ not change the sensor unit.
 - The battery percentage is derived from the hub's status frame. The byte is
   confirmed to move with the battery, but the percentage mapping has not been
   bench-verified against a controlled discharge.
-- The hub's alarm and beeper are not exposed as entities; they are available in
-  the underlying library.
+- The alarm-ringing binary sensor follows a bit in the hub's temperature stream,
+  not a device event. It is `unknown` before the first frame. Silencing the alarm
+  clears the bit on the next stream interval (about 1.5 s); the sensor does not
+  say which probe caused the alarm. Buzzer mute is a different setting and is
+  not yet exposed as an entity.
 
 ## Development
 

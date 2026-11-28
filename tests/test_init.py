@@ -20,17 +20,18 @@ async def test_setup_initialises_hub_and_creates_entities(
     hass: HomeAssistant,
     setup: tuple[MockConfigEntry, FakeTP25],
 ) -> None:
-    """A good setup initialises the hub and creates four probes plus a battery."""
+    """A good setup initialises the hub and creates the sensor and alarm entities."""
     entry, fake = setup
 
     assert fake.initialised
     assert entry.state is ConfigEntryState.LOADED
 
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert len(entities) == NUM_PROBES + 1
+    assert len(entities) == NUM_PROBES + 2
     assert {entity.unique_id for entity in entities} == {
         *(f"{ADDRESS}_probe_{index}" for index in range(1, NUM_PROBES + 1)),
         f"{ADDRESS}_battery",
+        f"{ADDRESS}_alarm_ringing",
     }
 
 
