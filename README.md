@@ -1,46 +1,73 @@
-# Notice
+# ThermoPro TP25 for Home Assistant
 
-The component and platforms in this repository are not meant to be used by a
-user, but as a "blueprint" that custom component developers can build
-upon, to make more awesome stuff.
+A Home Assistant integration for the ThermoPro TP25 four-probe Bluetooth
+thermometer, built on
+[`thermopro-tp25-ble`](https://github.com/kwood1992/thermopro-tp25-ble).
 
-HAVE FUN! 😎
+The integration keeps a persistent Bluetooth LE connection to the hub,
+reconnects on its own when the link drops, and exposes each probe's
+temperature plus the hub's battery level as sensors.
 
-## Why?
+## Requirements
 
-This is simple, by having custom_components look (README + structure) the same
-it is easier for developers to help each other and for users to start using them.
+- Home Assistant 2025.2.4 or newer
+- A Bluetooth adapter that Home Assistant can use for active connections
+- The hub within range of that adapter
 
-If you are a developer and you want to add things to this "blueprint" that you think more
-developers will have use for, please open a PR to add it :)
+## Installation
 
-## What?
+### HACS
 
-This repository contains multiple files, here is a overview:
+1. Add this repository as a custom repository in HACS (category:
+   *Integration*).
+2. Install **Thermopro TP25**.
+3. Restart Home Assistant.
 
-File | Purpose | Documentation
--- | -- | --
-`.devcontainer.json` | Used for development/testing with Visual Studio Code. | [Documentation](https://code.visualstudio.com/docs/remote/containers)
-`.github/ISSUE_TEMPLATE/*.yml` | Templates for the issue tracker | [Documentation](https://help.github.com/en/github/building-a-strong-community/configuring-issue-templates-for-your-repository)
-`custom_components/integration_blueprint/*` | Integration files, this is where everything happens. | [Documentation](https://developers.home-assistant.io/docs/creating_component_index)
-`CONTRIBUTING.md` | Guidelines on how to contribute. | [Documentation](https://help.github.com/en/github/building-a-strong-community/setting-guidelines-for-repository-contributors)
-`LICENSE` | The license file for the project. | [Documentation](https://help.github.com/en/github/creating-cloning-and-archiving-repositories/licensing-a-repository)
-`README.md` | The file you are reading now, should contain info about the integration, installation and configuration instructions. | [Documentation](https://help.github.com/en/github/writing-on-github/basic-writing-and-formatting-syntax)
-`requirements.txt` | Python packages used for development/lint/testing this integration. | [Documentation](https://pip.pypa.io/en/stable/user_guide/#requirements-files)
+### Manually
 
-## How?
+Copy `custom_components/thermopro_tp25_hacs` into
+`<config>/custom_components/`, then restart Home Assistant.
 
-1. Create a new repository in GitHub, using this repository as a template by clicking the "Use this template" button in the GitHub UI.
-1. Open your new repository in Visual Studio Code devcontainer (Preferably with the "`Dev Containers: Clone Repository in Named Container Volume...`" option).
-1. Rename all instances of the `integration_blueprint` to `custom_components/<your_integration_domain>` (e.g. `custom_components/awesome_integration`).
-1. Rename all instances of the `Integration Blueprint` to `<Your Integration Name>` (e.g. `Awesome Integration`).
-1. Run the `scripts/develop` to start HA and test out your new integration.
+## Configuration
 
-## Next steps
+The hub is discovered automatically when it advertises itself. Accept the
+discovered entry and the sensors appear.
 
-These are some next steps you may want to look into:
-- Add tests to your integration, [`pytest-homeassistant-custom-component`](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component) can help you get started.
-- Add brand images (logo/icon) to https://github.com/home-assistant/brands.
-- Create your first release.
-- Share your integration on the [Home Assistant Forum](https://community.home-assistant.io/).
-- Submit your integration to [HACS](https://hacs.xyz/docs/publish/start).
+If discovery does not fire, add the integration from **Settings → Devices &
+services → Add integration → Thermopro TP25** and enter the hub's Bluetooth
+address, for example `F5:CF:F9:DD:0D:C0`.
+
+## Entities
+
+| Entity | Unit | Notes |
+| --- | --- | --- |
+| `sensor.thermopro_tp25_probe_1` … `_probe_4` | °C | One per probe, 1-based to match the hub's labelling |
+| `sensor.thermopro_tp25_battery` | % | Hub battery |
+
+Sensors are unavailable while the link is down; the last value is kept and
+restored when the hub reconnects.
+
+Temperatures are always reported in Celsius — the hub's own display unit does
+not change the sensor unit.
+
+## Notes
+
+- The battery percentage is derived from the hub's status frame. The byte is
+  confirmed to move with the battery, but the percentage mapping has not been
+  bench-verified against a controlled discharge.
+- The hub's alarm and beeper are not exposed as entities; they are available in
+  the underlying library.
+
+## Development
+
+```shell
+python3 -m pip install -r requirements_test.txt
+python3 -m pytest
+```
+
+Lint with `ruff check .` and `ruff format --check .`; the same checks run in CI
+alongside hassfest and HACS validation.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
