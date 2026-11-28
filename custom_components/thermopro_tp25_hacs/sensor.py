@@ -4,24 +4,22 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
-from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from thermopro_tp25_ble import NUM_PROBES
 
-from .const import DOMAIN
+from .coordinator import ThermoProConfigEntry, ThermoProUpdateCoordinator
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
-    from thermopro_tp25_ble import (
-        BatteryInfo,
-        BatteryReading,
-        ProbeInfo,
-        ProbeReading,
-    )
-
-    from .coordinator import ThermoProConfigEntry, ThermoProUpdateCoordinator
 
 
 async def async_setup_entry(
@@ -32,95 +30,74 @@ async def async_setup_entry(
     """Set up TP25 sensors."""
     coordinator = entry.runtime_data
 
-    entities: list[SensorEntity] = [
-        TP25ProbeSensor(coordinator, probe) for probe in coordinator.data["probes"]
-    ]
-    entities.append(TP25BatterySensor(coordinator, coordinator.data["battery"]))
-
-    async_add_entities(entities)
+    async_add_entities(
+        [TP25ProbeSensor(coordinator, index) for index in range(1, NUM_PROBES + 1)]
+        + [TP25BatterySensor(coordinator)]
+    )
 
 
-class TP25ProbeSensor(CoordinatorEntity, SensorEntity):
+class _TP25BaseSensor(CoordinatorEntity[ThermoProUpdateCoordinator], SensorEntity):
+    """Common base for the TP25 sensors."""
+
+    def __init__(self, coordinator: ThermoProUpdateCoordinator) -> None:
+        super().__init__(coordinator)
+        self.coordinator = coordinator
+
+    @property
+    def available(self) -> bool:
+        """Unavailable unless the coordinator reports a live link."""
+        return self.coordinator.connected
+
+
+class TP25ProbeSensor(_TP25BaseSensor):
     """Sensor for a single temperature probe."""
 
-    def __init__(
-        self, coordinator: ThermoProUpdateCoordinator, probe: ProbeInfo
-    ) -> None:
-        """Initialize probe sensor."""
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+
+    def __init__(self, coordinator: ThermoProUpdateCoordinator, index: int) -> None:
+        """Initialize the probe sensor."""
         super().__init__(coordinator)
-
-        self.coordinator = coordinator
-        self.probe = probe
-
-        self._probe_id = self.probe.probe_id
-        self._attr_unique_id = f"{self.probe.probe_id}"
-        self._attr_name = f"{self.probe.name}"
-        self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+        self._index = index  # 1-based, matching the library's ProbeState.index
+        self._attr_unique_id = f"{coordinator.connection.address}_probe_{index}"
+        self._attr_name = f"Probe {index}"
+        self._attr_device_info = _device_info(coordinator)
 
     @property
-    def available(self) -> bool:
-        """Return connected state."""
-        return self.coordinator.data is not None and self.coordinator.data.get(
-            "connected", False
-        )
-
-    @property
-    def native_value(self) -> int | None:
-        """Return current temperature."""
-        probes: list[ProbeReading] = self.coordinator.data.get("probes", [])
-        for p in probes:
-            if p.probe_id == self._probe_id:
-                return getattr(p, "temperature", None)
-        return None
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Link this probe to the TP25 hub device."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self.coordinator.name)},
-            name="ThermoPro TP25",
-            manufacturer="ThermoPro",
-            model="TP25",
-        )
+    def native_value(self) -> float | None:
+        """Return the probe's temperature, always Celsius."""
+        if self.coordinator.data is None:
+            return None
+        return self.coordinator.data.probes[self._index - 1].temperature
 
 
-class TP25BatterySensor(CoordinatorEntity, SensorEntity):
-    """Battery sensor."""
+class TP25BatterySensor(_TP25BaseSensor):
+    """Sensor for the hub's battery level."""
 
     _attr_device_class = SensorDeviceClass.BATTERY
+    _attr_native_unit_of_measurement = PERCENTAGE
 
-    def __init__(
-        self, coordinator: ThermoProUpdateCoordinator, battery: BatteryInfo
-    ) -> None:
-        """Initialize battery sensor."""
+    def __init__(self, coordinator: ThermoProUpdateCoordinator) -> None:
+        """Initialize the battery sensor."""
         super().__init__(coordinator)
-
-        self.coordinator = coordinator
-        self.battery = battery
-
-        self._attr_unique_id = f"{self.battery.battery_id}"
-        self._attr_name = f"{self.battery.name}"
-        self._attr_native_unit_of_measurement = PERCENTAGE
-
-    @property
-    def available(self) -> bool:
-        """Return connected state."""
-        return self.coordinator.data is not None and self.coordinator.data.get(
-            "connected", False
-        )
+        self._attr_unique_id = f"{coordinator.connection.address}_battery"
+        self._attr_name = "Battery"
+        self._attr_device_info = _device_info(coordinator)
 
     @property
     def native_value(self) -> int | None:
-        """Return current battery level."""
-        battery: BatteryReading = self.coordinator.data.get("battery", 0)
-        return getattr(battery, "level", None)
+        """Return the hub's battery percentage."""
+        if self.coordinator.data is None:
+            return None
+        return self.coordinator.data.battery
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Link this probe to the TP25 hub device."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self.coordinator.name)},
-            name="ThermoPro TP25",
-            manufacturer="ThermoPro",
-            model="TP25",
-        )
+
+def _device_info(coordinator: ThermoProUpdateCoordinator) -> DeviceInfo:
+    """Return the shared TP25 hub device info."""
+    return DeviceInfo(
+        name="ThermoPro TP25",
+        manufacturer="ThermoPro",
+        model="TP25",
+        connections={(dr.CONNECTION_BLUETOOTH, coordinator.connection.address)},
+    )

@@ -2,65 +2,87 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from bleak.exc import BleakError
+from bleak_retry_connector import (
+    BleakError,
+    close_stale_connections_by_address,
+    get_device,
+)
 from homeassistant.components import bluetooth
+from homeassistant.components.bluetooth.match import ADDRESS, BluetoothCallbackMatcher
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from thermopro_tp25_ble import ThermoProTP25
 
-from .const import _LOGGER, PLATFORMS
-from .coordinator import ThermoProUpdateCoordinator
-
-if TYPE_CHECKING:
-    from homeassistant.config_entries import ConfigEntry
-    from homeassistant.core import HomeAssistant
-
-    from .coordinator import ThermoProConfigEntry
+from .const import PLATFORMS
+from .coordinator import ThermoProConfigEntry, ThermoProUpdateCoordinator
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ThermoProConfigEntry) -> bool:
-    """Set up Hello World from a config entry."""
-    address = entry.data["address"]
+    """Set up ThermoPro TP25 from a config entry."""
+    address: str = entry.data["address"]
 
-    bluetooth.async_get_scanner(hass)
+    # Clear a leftover connection from a previous run -- a plausible cause of the
+    # duplicate-connection symptom.
+    await close_stale_connections_by_address(address)
 
-    connection = ThermoProTP25(address)
-    try:
-        await connection.connect()
-    except (BleakError, TimeoutError) as ex:
-        await connection.disconnect()
-        msg = f"Could not connect to {address}: {ex}"
-        raise ConfigEntryNotReady(msg) from ex
+    ble_device = bluetooth.async_ble_device_from_address(
+        hass, address.upper(), connectable=True
+    ) or await get_device(address)
+    if not ble_device:
+        msg = f"Could not find TP25 with address {address}"
+        raise ConfigEntryNotReady(msg)
 
+    connection = ThermoProTP25(ble_device)
     coordinator = ThermoProUpdateCoordinator(hass, entry, connection)
+
     try:
-        await coordinator.async_config_entry_first_refresh()
-    except ConfigEntryNotReady:
-        await connection.disconnect()
-        raise
+        await connection.initialise()
+    except (BleakError, TimeoutError) as exc:
+        msg = f"Could not initialise TP25 with address {address}"
+        raise ConfigEntryNotReady(msg) from exc
+
+    @callback
+    def _async_update_ble_device(
+        service_info: bluetooth.BluetoothServiceInfoBleak,
+        _change: bluetooth.BluetoothChange,
+    ) -> None:
+        """Hand the hub a fresher BLEDevice from the scanner."""
+        connection.set_ble_device(service_info.device)
+
+    entry.async_on_unload(
+        bluetooth.async_register_callback(
+            hass,
+            _async_update_ble_device,
+            BluetoothCallbackMatcher({ADDRESS: address}),
+            bluetooth.BluetoothScanningMode.ACTIVE,
+        )
+    )
 
     entry.runtime_data = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    async def _async_stop(_event: Event) -> None:
+        """Close the connection on Home Assistant shutdown."""
+        await connection.stop()
+
+    entry.async_on_unload(
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_stop)
+    )
+
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: ThermoProConfigEntry) -> bool:
     """Unload a config entry."""
     coordinator = entry.runtime_data
-    connection = coordinator.connection if coordinator else None
+    if coordinator is not None:
+        coordinator.unsub_all()
 
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
-    if unload_ok and connection:
-        connection.remove_callback(coordinator.unsub)
-
-        try:
-            await connection.disconnect()
-        except (BleakError, TimeoutError, OSError):
-            _LOGGER.exception("Error disconnecting from device")
-
-    entry.runtime_data = None
+    if coordinator is not None:
+        await coordinator.connection.stop()
 
     return unload_ok
