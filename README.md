@@ -71,7 +71,13 @@ Sensors are unavailable while the link is down; the last value is kept and
 restored when the hub reconnects.
 
 Temperatures are always reported in Celsius — the hub's own display unit does
-not change the sensor unit.
+not change the sensor unit. HA converts temperature **sensor** states to the
+unit system configured in Settings → General (or a per-entity override); that
+conversion happens in HA's sensor state machine, not on the hub or in this
+integration. Threshold **number** entities stay fixed to Celsius. The hub's
+clock is set automatically from HA's local time on every connect; no clock
+sensor or manual sync control is exposed because the hub has no command to read
+its clock back.
 
 ## Notes
 
