@@ -57,11 +57,16 @@ class TP25ProbeModeSelect(_TP25BaseSelect):
 
     @property
     def current_option(self) -> str | None:
-        """Return the saved desired mode, or None while the hub is authoritative."""
+        """Return the saved mode, falling back to the hub's read-back profile."""
+        key = f"probe_{self._index}_mode"
         options = self.coordinator.config_entry.options
-        if f"probe_{self._index}_mode" not in options:
+        if key in options:
+            return options[key]
+        state = self.coordinator.data
+        if state is None or len(state.probes) < self._index:
             return None
-        return options[f"probe_{self._index}_mode"]
+        config = state.probes[self._index - 1].config
+        return None if config is None else config.mode.name
 
     async def async_select_option(self, option: str) -> None:
         """Write the whole profile for the chosen mode, then save it."""
@@ -82,8 +87,12 @@ class TP25DisplayUnitSelect(_TP25BaseSelect):
 
     @property
     def current_option(self) -> str | None:
-        """Return the saved desired unit, or None while the hub is authoritative."""
-        return self.coordinator.config_entry.options.get("unit")
+        """Return the saved unit, falling back to the hub's reported unit."""
+        options = self.coordinator.config_entry.options
+        if "unit" in options:
+            return options["unit"]
+        state = self.coordinator.data
+        return None if state is None or state.unit is None else state.unit.name
 
     async def async_select_option(self, option: str) -> None:
         """Write the display unit and save it."""

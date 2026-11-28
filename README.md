@@ -47,6 +47,12 @@ Celsius; the display unit changes only what the hub's screen shows. A pre-alarm
 offset is not offered yet because the hub cannot store one alongside a meat
 target.
 
+On each connect Home Assistant reads all four stored probe profiles. While the
+options store is empty the hub's profiles are shown as-is and never rewritten;
+once options are saved, HA re-pushes its desired settings over any drift and
+reads them back again to confirm. A failed read is logged and leaves the
+affected entities unknown.
+
 ## Entities
 
 | Entity | Unit | Notes |
@@ -70,10 +76,8 @@ not change the sensor unit.
 ## Notes
 
 - Mode, threshold and display-unit entities start `unknown` until a value is
-  saved. The integration does not read stored profiles back from the hub yet, so
-  an `unknown` value means "HA has not been told a desired value", not "the hub
-  has no value". Read-back and reconciliation are tracked in
-  [HACS #59](https://github.com/kwood1992/thermopro-tp25-hacs/issues/59).
+  saved or read back. An `unknown` value means HA has neither a desired value nor
+  a successful read-back for that setting, not that the hub has no value.
 - The hub's comparison against the written ambient low bound is not fully
   characterised — the app appears to write one tenth below the entered value.
   Do not treat the displayed low bound as an exact trip point; see

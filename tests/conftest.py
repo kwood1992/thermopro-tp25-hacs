@@ -13,7 +13,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.bluetooth import generate_ble_device
-from thermopro_tp25_ble import ProbeConfig, ProbeState, TemperatureUnit, TP25State
+from thermopro_tp25_ble import (
+    NUM_PROBES,
+    ProbeConfig,
+    ProbeMode,
+    ProbeState,
+    TemperatureUnit,
+    TP25State,
+)
 
 from custom_components.thermopro_tp25_hacs.const import DOMAIN
 
@@ -70,6 +77,13 @@ class FakeTP25:
         self.state = make_state(alarm_enabled=None)
         self.probe_config_calls: list[tuple[int, ProbeConfig]] = []
         self.probe_config_error: Exception | None = None
+        self.stored_configs = {
+            index: ProbeConfig(mode=ProbeMode.NONE)
+            for index in range(1, NUM_PROBES + 1)
+        }
+        self.config_read_calls: list[int] = []
+        self.config_read_error: Exception | None = None
+        self.read_configs: set[int] = set()
 
     @property
     def address(self) -> str:
@@ -113,10 +127,30 @@ class FakeTP25:
         return None
 
     async def set_probe_config(self, index: int, config: ProbeConfig) -> None:
-        """Pretend a whole-profile 0x23 write."""
+        """Pretend a whole-profile 0x23 write, updating the stored profile."""
         if self.probe_config_error is not None:
             raise self.probe_config_error
         self.probe_config_calls.append((index, config))
+        self.stored_configs[index] = config
+
+    async def read_probe_config(self, index: int) -> ProbeConfig:
+        """Pretend a 0x24 read; the client publishes it only after a frame."""
+        if self.config_read_error is not None:
+            raise self.config_read_error
+        self.config_read_calls.append(index)
+        self.read_configs.add(index)
+        config = self.stored_configs[index]
+        if self.has_frame:
+            self.push(
+                replace(
+                    self.state,
+                    probes=tuple(
+                        replace(probe, config=config) if probe.index == index else probe
+                        for probe in self.state.probes
+                    ),
+                )
+            )
+        return config
 
     def set_ble_device(self, ble_device: Any) -> None:
         """Accept a fresher device from the scanner."""
@@ -148,6 +182,15 @@ class FakeTP25:
         self.has_frame = True
         if self.status_calls and state.alarm_enabled is None:
             state = replace(state, alarm_enabled=self.beeper_enabled)
+        state = replace(
+            state,
+            probes=tuple(
+                replace(probe, config=self.stored_configs[probe.index])
+                if probe.config is None and probe.index in self.read_configs
+                else probe
+                for probe in state.probes
+            ),
+        )
         self.state = state
         for callback in list(self.data_callbacks):
             callback(state)
