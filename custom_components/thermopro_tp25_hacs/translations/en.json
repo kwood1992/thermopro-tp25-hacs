@@ -2,20 +2,14 @@
     "config": {
         "step": {
             "user": {
-                "description": "Configure your ThermoPro TP25.",
+                "description": "Enter the Bluetooth address of your ThermoPro TP25 (for example F5:CF:F9:DD:0D:C0).",
                 "data": {
-                    "username": "Username",
-                    "password": "Password"
+                    "address": "Bluetooth address"
                 }
             }
         },
-        "error": {
-            "auth": "Username/Password is wrong.",
-            "connection": "Unable to connect to the server.",
-            "unknown": "Unknown error occurred."
-        },
         "abort": {
-            "already_configured": "This entry is already configured."
+            "already_configured": "This ThermoPro TP25 is already configured."
         }
     }
 }

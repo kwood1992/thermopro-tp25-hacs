@@ -1,0 +1,179 @@
+"""Shared fixtures and a fake hub for the ThermoPro TP25 tests."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from typing import Any
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.bluetooth import generate_ble_device
+from thermopro_tp25_ble import ProbeState, TemperatureUnit, TP25State
+
+from custom_components.thermopro_tp25_hacs.const import DOMAIN
+
+ADDRESS = "F5:CF:F9:DD:0D:C0"
+
+
+def make_state(
+    *temperatures: float | None,
+    battery: int | None = 91,
+    unit: TemperatureUnit | None = TemperatureUnit.CELSIUS,
+    alarm_enabled: bool | None = False,
+) -> TP25State:
+    """Build a ``TP25State`` the way the library hands one to a callback."""
+    probes = tuple(
+        ProbeState(index=index, temperature=value, config=None)
+        for index, value in enumerate(temperatures, start=1)
+    )
+    return TP25State(
+        probes=probes,
+        battery=battery,
+        unit=unit,
+        alarm_enabled=alarm_enabled,
+    )
+
+
+class FakeTP25:
+    """Stand-in for ``thermopro_tp25_ble.ThermoProTP25``.
+
+    Records what the integration asks of it and lets a test drive the three
+    callbacks the library exposes.
+    """
+
+    def __init__(self, ble_device: Any) -> None:
+        """Capture the injected device and start with no subscribers."""
+        self.ble_device = ble_device
+        self.initialised = False
+        self.stopped = False
+        self.data_callbacks: set[Callable[[TP25State], None]] = set()
+        self.connected_callbacks: set[Callable[[], None]] = set()
+        self.disconnected_callbacks: set[Callable[[], None]] = set()
+
+    @property
+    def address(self) -> str:
+        """Return the hub's MAC address."""
+        return self.ble_device.address
+
+    async def initialise(self) -> None:
+        """Pretend the connect-and-handshake succeeded."""
+        self.initialised = True
+
+    async def stop(self) -> None:
+        """Pretend the link was closed."""
+        self.stopped = True
+
+    def set_ble_device(self, ble_device: Any) -> None:
+        """Accept a fresher device from the scanner."""
+        self.ble_device = ble_device
+
+    def register_callback(
+        self, callback: Callable[[TP25State], None]
+    ) -> Callable[[], None]:
+        """Subscribe to state pushes."""
+        self.data_callbacks.add(callback)
+        return lambda: self.data_callbacks.discard(callback)
+
+    def register_connected_callback(
+        self, callback: Callable[[], None]
+    ) -> Callable[[], None]:
+        """Subscribe to connects."""
+        self.connected_callbacks.add(callback)
+        return lambda: self.connected_callbacks.discard(callback)
+
+    def register_disconnected_callback(
+        self, callback: Callable[[], None]
+    ) -> Callable[[], None]:
+        """Subscribe to drops."""
+        self.disconnected_callbacks.add(callback)
+        return lambda: self.disconnected_callbacks.discard(callback)
+
+    def push(self, state: TP25State) -> None:
+        """Deliver a state push to every subscriber."""
+        for callback in list(self.data_callbacks):
+            callback(state)
+
+    def fire_connected(self) -> None:
+        """Deliver a connect event."""
+        for callback in list(self.connected_callbacks):
+            callback()
+
+    def fire_disconnected(self) -> None:
+        """Deliver a disconnect event."""
+        for callback in list(self.disconnected_callbacks):
+            callback()
+
+
+@contextmanager
+def hub_patched(
+    fake: FakeTP25,
+    *,
+    device_available: bool = True,
+    on_register_callback: Callable[..., Callable[[], None]] | None = None,
+) -> Generator[None]:
+    """Patch everything the setup path touches outside the fake hub."""
+    device = generate_ble_device(ADDRESS, "TP25") if device_available else None
+    registrar = on_register_callback or (lambda *_args, **_kwargs: lambda: None)
+    with (
+        patch(
+            "custom_components.thermopro_tp25_hacs.ThermoProTP25",
+            return_value=fake,
+        ),
+        patch(
+            "custom_components.thermopro_tp25_hacs.bluetooth.async_ble_device_from_address",
+            return_value=device,
+        ),
+        patch(
+            "custom_components.thermopro_tp25_hacs.get_device",
+            new=AsyncMock(return_value=device),
+        ),
+        patch(
+            "custom_components.thermopro_tp25_hacs.close_stale_connections_by_address",
+            new=AsyncMock(),
+        ),
+        patch(
+            "custom_components.thermopro_tp25_hacs.bluetooth.async_register_callback",
+            side_effect=registrar,
+        ),
+    ):
+        yield
+
+
+@pytest.fixture
+def fake_tp25() -> FakeTP25:
+    """Return a fake hub bound to the test address."""
+    return FakeTP25(generate_ble_device(ADDRESS, "TP25"))
+
+
+@pytest.fixture
+def entry(hass: HomeAssistant) -> MockConfigEntry:
+    """Add a config entry pointing at the fake hub."""
+    config_entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"address": ADDRESS},
+        unique_id=ADDRESS,
+    )
+    config_entry.add_to_hass(hass)
+    return config_entry
+
+
+@pytest.fixture
+async def setup(
+    hass: HomeAssistant, entry: MockConfigEntry, fake_tp25: FakeTP25
+) -> Any:
+    """Set the integration up against the fake hub, yielding ``(entry, fake)``."""
+    with hub_patched(fake_tp25):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        yield entry, fake_tp25
+
+
+def entity_id_for(hass: HomeAssistant, unique_id: str) -> str:
+    """Resolve a sensor's ``entity_id`` from its unique id."""
+    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, unique_id)
+    assert entity_id is not None
+    return entity_id
