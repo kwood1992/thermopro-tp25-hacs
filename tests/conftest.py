@@ -56,6 +56,8 @@ class FakeTP25:
         self.data_callbacks: set[Callable[[TP25State], None]] = set()
         self.connected_callbacks: set[Callable[[], None]] = set()
         self.disconnected_callbacks: set[Callable[[], None]] = set()
+        self.silence_calls = 0
+        self.silence_error: Exception | None = None
 
     @property
     def address(self) -> str:
@@ -69,6 +71,12 @@ class FakeTP25:
     async def stop(self) -> None:
         """Pretend the link was closed."""
         self.stopped = True
+
+    async def silence_alarm(self) -> None:
+        """Pretend a 0x27 silence command was written to the hub."""
+        if self.silence_error is not None:
+            raise self.silence_error
+        self.silence_calls += 1
 
     def set_ble_device(self, ble_device: Any) -> None:
         """Accept a fresher device from the scanner."""
