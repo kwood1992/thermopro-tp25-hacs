@@ -25,7 +25,8 @@ class ThermoProUpdateCoordinator(DataUpdateCoordinator[TP25State]):
     ) -> None:
         """Initialise the coordinator and subscribe to the hub."""
         self.connection = connection
-        self.connected = False
+        # None means no connect event has arrived yet; False means the link dropped.
+        self.connected: bool | None = None
         super().__init__(
             hass, _LOGGER, config_entry=config_entry, name=connection.address
         )

@@ -46,7 +46,7 @@ class _TP25BaseSensor(CoordinatorEntity[ThermoProUpdateCoordinator], SensorEntit
     @property
     def available(self) -> bool:
         """Unavailable unless the coordinator reports a live link."""
-        return self.coordinator.connected
+        return bool(self.coordinator.connected)
 
 
 class TP25ProbeSensor(_TP25BaseSensor):

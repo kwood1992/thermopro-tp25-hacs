@@ -47,7 +47,7 @@ async def test_diagnostics_before_first_push(
     data = await get_diagnostics_for_config_entry(hass, hass_client, entry)
 
     assert data["address"] == ADDRESS
-    assert data["connected"] is False
+    assert data["connected"] is None
     assert data["battery"] is None
     assert data["unit"] is None
     assert data["probes"] is None

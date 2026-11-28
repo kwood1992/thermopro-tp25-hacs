@@ -44,6 +44,7 @@ address, for example `F5:CF:F9:DD:0D:C0`.
 | `sensor.thermopro_tp25_probe_1` … `_probe_4` | °C | One per probe, 1-based to match the hub's labelling |
 | `sensor.thermopro_tp25_battery` | % | Hub battery |
 | `binary_sensor.thermopro_tp25_alarm_ringing` | — | The alarm bit from the hub's stream, with no per-probe attribution |
+| `binary_sensor.thermopro_tp25_connected` | — | BLE link state: unknown before the first connect, then on/off |
 
 Sensors are unavailable while the link is down; the last value is kept and
 restored when the hub reconnects.
