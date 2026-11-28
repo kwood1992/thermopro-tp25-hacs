@@ -8,7 +8,13 @@ from typing import TYPE_CHECKING
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from thermopro_tp25_ble import ProbeMode, TemperatureUnit, ThermoProTP25, TP25State
+from thermopro_tp25_ble import (
+    ProbeMode,
+    TemperatureUnit,
+    ThermoProTP25,
+    TP25CommandError,
+    TP25State,
+)
 
 from .commands import async_repush, async_write
 from .const import _LOGGER
@@ -61,6 +67,14 @@ class ThermoProUpdateCoordinator(DataUpdateCoordinator[TP25State]):
         self.connected = True
         self.async_update_listeners()
         self.hass.async_create_task(self.async_repush(force=True))
+        self.hass.async_create_task(self.async_read_status())
+
+    async def async_read_status(self) -> None:
+        """Refresh the cached hub status, including the beeper byte from 0x26."""
+        try:
+            await self.connection.get_status()
+        except TP25CommandError as exc:
+            _LOGGER.warning("Reading TP25 status failed: %s", exc)
 
     async def async_repush(self, *, force: bool = False) -> None:
         """Push HA's desired settings, if the user has saved any."""
@@ -168,13 +182,14 @@ class ThermoProUpdateCoordinator(DataUpdateCoordinator[TP25State]):
             "Setting the hub display unit",
         )
 
-    async def async_set_beeper(self, enabled: bool) -> None:  # noqa: FBT001
-        """Set the hub buzzer state."""
+    async def async_set_beeper(self, *, enabled: bool) -> None:
+        """Set the hub buzzer state, then confirm it with a status read."""
         await self._async_apply_options(
             {"beeper_enabled": enabled},
             self.connection.set_alarm_enabled(enabled),
             "Setting the hub buzzer",
         )
+        await self.async_read_status()
 
     @callback
     def _handle_disconnected(self) -> None:

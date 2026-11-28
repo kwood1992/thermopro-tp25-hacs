@@ -12,4 +12,5 @@ PLATFORMS: Final[list[str]] = [
     "number",
     "select",
     "sensor",
+    "switch",
 ]

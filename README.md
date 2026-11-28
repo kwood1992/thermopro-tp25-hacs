@@ -59,6 +59,7 @@ target.
 | `select.thermopro_tp25_probe_1_mode` … `_probe_4_mode` | — | `NONE`, `MEAT` or `AMBIENT`; each change writes a whole `0x23` profile |
 | `number.thermopro_tp25_probe_1_high` / `_low` … `_probe_4_low` | °C | Ambient bounds; always Celsius, never converted from the display unit |
 | `select.thermopro_tp25_display_unit` | — | Cosmetic hub C/F setting; sensor units stay °C |
+| `switch.thermopro_tp25_hub_alarm_sound` | — | Hub buzzer: off mutes the sound, not alarm detection |
 
 Sensors are unavailable while the link is down; the last value is kept and
 restored when the hub reconnects.
@@ -90,8 +91,10 @@ not change the sensor unit.
 - The alarm-ringing binary sensor follows a bit in the hub's temperature stream,
   not a device event. It is `unknown` before the first frame. Silencing the alarm
   clears the bit on the next stream interval (about 1.5 s); the sensor does not
-  say which probe caused the alarm. Buzzer mute is a different setting and is
-  not yet exposed as an entity.
+  say which probe caused the alarm. The hub alarm sound switch is the separate
+  buzzer setting: turning it off mutes the hub's sound but the alarm bit can
+  still rise. Its state comes from the `0x26` status read, so it is `unknown`
+  until the first successful read after connect.
 
 ## Development
 
