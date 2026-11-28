@@ -33,7 +33,7 @@ async def test_saved_options_are_pushed_on_connect_and_reconnect(
     """The options store drives every write after each connect."""
     entry, fake = setup
     options = _empty_options()
-    options.update(unit="FAHRENHEIT", beeper_enabled=False)
+    options.update(unit="FAHRENHEIT", beeper_enabled=False, pre_alarm_offset=5.0)
     options.update(probe_1_mode="MEAT", probe_1_target=95.0)
     options.update(probe_2_mode="AMBIENT", probe_2_high=180.0, probe_2_low=30.0)
 
@@ -46,6 +46,7 @@ async def test_saved_options_are_pushed_on_connect_and_reconnect(
     await hass.async_block_till_done()
 
     assert entry.options["unit"] == "FAHRENHEIT"
+    assert entry.options["pre_alarm_offset"] == 5.0
     assert fake.display_unit_calls == [TemperatureUnit.FAHRENHEIT]
     assert fake.alarm_enabled_calls == [False]
     assert (1, ProbeConfig(mode=ProbeMode.MEAT, target=95.0)) in (

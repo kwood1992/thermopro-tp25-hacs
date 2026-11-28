@@ -25,6 +25,7 @@ async def test_diagnostics_reports_desired_and_read_back_state(
         options={
             "unit": "CELSIUS",
             "beeper_enabled": True,
+            "pre_alarm_offset": 5.0,
             "probe_1_mode": "MEAT",
             "probe_1_target": 95.0,
             "probe_2_mode": "AMBIENT",
@@ -62,6 +63,7 @@ async def test_diagnostics_reports_desired_and_read_back_state(
     assert data["desired"] == {
         "unit": "CELSIUS",
         "beeper_enabled": True,
+        "pre_alarm_offset": 5.0,
         "probes": {
             "1": {"mode": "MEAT", "target": 95.0, "high": None, "low": None},
             "2": {"mode": "AMBIENT", "target": None, "high": 180.0, "low": 30.0},

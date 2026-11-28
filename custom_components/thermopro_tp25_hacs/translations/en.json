@@ -15,10 +15,11 @@
     "options": {
         "step": {
             "init": {
-                "description": "Set the values Home Assistant should restore on the hub after a reconnect. Leave a probe as NONE to let the hub own its setting. Thresholds are always Celsius; the display unit is cosmetic.",
+                "description": "Set the values Home Assistant should restore on the hub after a reconnect. Leave a probe as NONE to let the hub own its setting. Thresholds are always Celsius; the display unit is cosmetic. The early-warning offset is HA-only and applies to all MEAT probes.",
                 "data": {
                     "unit": "Hub display unit",
                     "beeper_enabled": "Hub buzzer enabled",
+                    "pre_alarm_offset": "Early-warning offset before target (°C)",
                     "probe_1_mode": "Probe 1 mode",
                     "probe_1_target": "Probe 1 meat target (°C)",
                     "probe_1_high": "Probe 1 ambient high (°C)",

@@ -1,4 +1,4 @@
-"""Number platform for TP25 ambient thresholds."""
+"""Number platform for TP25 targets and ambient thresholds."""
 
 from __future__ import annotations
 
@@ -23,19 +23,22 @@ async def async_setup_entry(
     entry: ThermoProConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up TP25 threshold numbers."""
+    """Set up TP25 target and threshold numbers."""
     coordinator = entry.runtime_data
     async_add_entities(
-        TP25AmbientThresholdNumber(coordinator, index, field)
-        for index in range(1, NUM_PROBES + 1)
-        for field in ("high", "low")
+        [
+            *(
+                TP25ThresholdNumber(coordinator, index, field)
+                for index in range(1, NUM_PROBES + 1)
+                for field in ("target", "high", "low")
+            ),
+            TP25PreAlarmOffsetNumber(coordinator),
+        ]
     )
 
 
-class TP25AmbientThresholdNumber(
-    CoordinatorEntity[ThermoProUpdateCoordinator], NumberEntity
-):
-    """One Celsius ambient bound for a probe."""
+class TP25ThresholdNumber(CoordinatorEntity[ThermoProUpdateCoordinator], NumberEntity):
+    """One Celsius target or ambient bound for a probe."""
 
     _attr_device_class = NumberDeviceClass.TEMPERATURE
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
@@ -49,13 +52,17 @@ class TP25AmbientThresholdNumber(
         index: int,
         field: str,
     ) -> None:
-        """Initialize a 1-based probe's high or low bound."""
+        """Initialize a 1-based probe's target or ambient bound."""
         super().__init__(coordinator)
         self._index = index
         self._field = field
         self._key = f"probe_{index}_{field}"
         self._attr_unique_id = f"{coordinator.connection.address}_{self._key}"
-        self._attr_name = f"Probe {index} ambient {field}"
+        self._attr_name = (
+            f"Probe {index} target"
+            if field == "target"
+            else f"Probe {index} ambient {field}"
+        )
         self._attr_device_info = _device_info(coordinator)
 
     @property
@@ -65,7 +72,7 @@ class TP25AmbientThresholdNumber(
 
     @property
     def native_value(self) -> float | None:
-        """Return the saved bound, falling back to the hub's read-back profile."""
+        """Return the saved value, falling back to the hub's read-back profile."""
         options = self.coordinator.config_entry.options
         saved = options.get(self._key)
         if saved is not None:
@@ -74,15 +81,48 @@ class TP25AmbientThresholdNumber(
         if state is None or len(state.probes) < self._index:
             return None
         config = state.probes[self._index - 1].config
-        if config is None or config.mode is not ProbeMode.AMBIENT:
+        if config is None:
+            return None
+        if self._field == "target":
+            return config.target if config.mode is ProbeMode.MEAT else None
+        if config.mode is not ProbeMode.AMBIENT:
             return None
         return config.high if self._field == "high" else config.low
 
     async def async_set_native_value(self, value: float) -> None:
-        """Write a whole AMBIENT profile and save the new bound."""
+        """Write a whole matching profile and save the new value."""
         await self.coordinator.async_set_probe_threshold(
             self._index, self._field, value
         )
+        self.async_write_ha_state()
+
+
+class TP25PreAlarmOffsetNumber(
+    CoordinatorEntity[ThermoProUpdateCoordinator], NumberEntity
+):
+    """HA's hub-wide offset for the early-warning binary sensors."""
+
+    _attr_device_class = NumberDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_native_min_value = 0.0
+    _attr_native_max_value = 100.0
+    _attr_native_step = 0.1
+
+    def __init__(self, coordinator: ThermoProUpdateCoordinator) -> None:
+        """Initialize the hub-wide pre-alarm offset."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.connection.address}_pre_alarm_offset"
+        self._attr_name = "Pre-alarm offset"
+        self._attr_device_info = _device_info(coordinator)
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the saved offset, or None until the user sets one."""
+        return self.coordinator.config_entry.options.get("pre_alarm_offset")
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Persist the offset in HA; the hub has no such setting."""
+        await self.coordinator.async_set_pre_alarm_offset(value)
         self.async_write_ha_state()
 
 

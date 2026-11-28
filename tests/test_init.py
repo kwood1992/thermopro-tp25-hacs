@@ -27,21 +27,23 @@ async def test_setup_initialises_hub_and_creates_entities(
     assert entry.state is ConfigEntryState.LOADED
 
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert len(entities) == NUM_PROBES + 18
+    assert len(entities) == NUM_PROBES + 27
     assert {entity.unique_id for entity in entities} == {
         *(f"{ADDRESS}_probe_{index}" for index in range(1, NUM_PROBES + 1)),
         *(f"{ADDRESS}_probe_{index}_mode" for index in range(1, NUM_PROBES + 1)),
         *(
             f"{ADDRESS}_probe_{index}_{field}"
             for index in range(1, NUM_PROBES + 1)
-            for field in ("high", "low")
+            for field in ("target", "high", "low")
         ),
+        *(f"{ADDRESS}_probe_{index}_pre_alarm" for index in range(1, NUM_PROBES + 1)),
         f"{ADDRESS}_battery",
         f"{ADDRESS}_alarm_ringing",
         f"{ADDRESS}_connected",
         f"{ADDRESS}_silence_alarm",
         f"{ADDRESS}_display_unit",
         f"{ADDRESS}_buzzer",
+        f"{ADDRESS}_pre_alarm_offset",
     }
 
 
