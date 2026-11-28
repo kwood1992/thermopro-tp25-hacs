@@ -30,7 +30,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ThermoProConfigEntry) ->
         hass, address.upper(), connectable=True
     ) or await get_device(address)
     if not ble_device:
-        msg = f"Could not find TP25 with address {address}"
+        diagnostics = bluetooth.async_address_reachability_diagnostics(
+            hass, address, bluetooth.BluetoothReachabilityIntent.CONNECTION
+        )
+        msg = f"Could not find TP25 with address {address}: {diagnostics}"
         raise ConfigEntryNotReady(msg)
 
     connection = ThermoProTP25(ble_device)

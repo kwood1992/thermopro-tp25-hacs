@@ -17,6 +17,7 @@ from thermopro_tp25_ble import ProbeState, TemperatureUnit, TP25State
 from custom_components.thermopro_tp25_hacs.const import DOMAIN
 
 ADDRESS = "F5:CF:F9:DD:0D:C0"
+REACHABILITY = "no scanner has seen this address"
 
 
 def make_state(
@@ -138,6 +139,10 @@ def hub_patched(
         patch(
             "custom_components.thermopro_tp25_hacs.bluetooth.async_register_callback",
             side_effect=registrar,
+        ),
+        patch(
+            "custom_components.thermopro_tp25_hacs.bluetooth.async_address_reachability_diagnostics",
+            return_value=REACHABILITY,
         ),
     ):
         yield

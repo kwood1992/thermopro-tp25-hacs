@@ -13,7 +13,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.bluetooth import generate_ble_device
 from thermopro_tp25_ble import NUM_PROBES
 
-from .conftest import ADDRESS, FakeTP25, hub_patched
+from .conftest import ADDRESS, REACHABILITY, FakeTP25, hub_patched
 
 
 async def test_setup_initialises_hub_and_creates_entities(
@@ -44,6 +44,7 @@ async def test_setup_retries_when_device_is_missing(
 
     assert entry.state is ConfigEntryState.SETUP_RETRY
     assert not fake_tp25.initialised
+    assert REACHABILITY in entry.reason
 
 
 async def test_setup_retries_when_initialise_fails(
