@@ -25,6 +25,7 @@ def make_state(
     battery: int | None = 91,
     unit: TemperatureUnit | None = TemperatureUnit.CELSIUS,
     alarm_enabled: bool | None = False,
+    alarm_ringing: bool | None = False,
 ) -> TP25State:
     """Build a ``TP25State`` the way the library hands one to a callback."""
     probes = tuple(
@@ -36,6 +37,7 @@ def make_state(
         battery=battery,
         unit=unit,
         alarm_enabled=alarm_enabled,
+        alarm_ringing=alarm_ringing,
     )
 
 
