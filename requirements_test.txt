@@ -1,4 +1,4 @@
 -r requirements.txt
 pytest-cov==7.1.0
-pytest-homeassistant[bluetooth]==2026.11.3
+pytest-homeassistant[bluetooth]==2026.12.1
 thermopro-tp25-ble==0.3.0a1
